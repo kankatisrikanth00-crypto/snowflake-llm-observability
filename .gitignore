@@ -1,0 +1,18 @@
+# Local / editor noise
+.DS_Store
+*.log
+
+# Python
+__pycache__/
+*.pyc
+.venv/
+venv/
+
+# Never commit credentials or connection profiles
+.env
+*.env
+connections.toml
+config.toml
+.snowsql/
+*.pem
+*.p8
