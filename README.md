@@ -47,6 +47,27 @@ The included generator seeds ~21 days of realistic traffic with **three injected
 anomalies** (a cost spike, a latency spike, an error burst) so every layer has
 something to show on first run.
 
+## Live results
+
+Generated from the running pipeline on real data (`docs/generate_charts.py`).
+
+**ML anomaly detection** flags the injected cost incident — three hours spiking
+above the model's 99% expected band, while normal hours stay inside it:
+
+![Anomaly detection — hourly cost](docs/screenshots/02_anomaly_cost.png)
+
+**Latency percentiles** show normal daily seasonality plus the incident spike to ~10s:
+
+![Latency percentiles](docs/screenshots/03_latency_percentiles.png)
+
+**Daily cost** and **blended cost per 1K tokens by model**:
+
+![Daily cost](docs/screenshots/01_daily_cost.png)
+![Cost per 1K tokens](docs/screenshots/04_cost_per_1k.png)
+
+> Regenerate after changing the pipeline:
+> `SNOWFLAKE_HOME=~/.snowflake PATH=~/Library/Python/3.9/bin:$PATH python3 docs/generate_charts.py`
+
 ## Repository layout
 
 ```
