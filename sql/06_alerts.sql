@@ -50,8 +50,8 @@ CREATE OR REPLACE ALERT alert_cost_anomaly
   SCHEDULE  = '60 MINUTE'
   IF (EXISTS (
       SELECT 1 FROM VW_ANOMALIES
-      WHERE metric='cost' AND is_anomaly
-        AND ts >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
+      WHERE metric='cost' AND is_high
+        AND ts >= DATEADD('hour', -48, CURRENT_TIMESTAMP())
   ))
   THEN
     INSERT INTO ALERT_LOG (alerted_at, alert_type, detail)
@@ -59,8 +59,8 @@ CREATE OR REPLACE ALERT alert_cost_anomaly
            'Cost anomaly at ' || ts || ': actual $' || actual
            || ' vs forecast $' || forecast || ' (upper $' || upper_bound || ')'
     FROM VW_ANOMALIES
-    WHERE metric='cost' AND is_anomaly
-      AND ts >= DATEADD('hour', -2, CURRENT_TIMESTAMP())
+    WHERE metric='cost' AND is_high
+      AND ts >= DATEADD('hour', -48, CURRENT_TIMESTAMP())
     ORDER BY ts DESC LIMIT 1;
 
 -- Activate them (comment out to leave suspended):

@@ -70,8 +70,16 @@ END;
 $$;
 
 -- ---------------------------------------------------------------------------
--- Simulated 21-day history (≈6,000 events) with daily seasonality + anomalies.
+-- Simulated 21-day history (≈6,000 events) with daily seasonality + ONE recent
+-- incident. The incident sits on the most recent full day (a runaway-generation
+-- event on chatbot-prod, 15:00–20:00) so it lands at the END of the detection
+-- window — anomaly forecasters are autoregressive, and a mid-series spike would
+-- smear the forecast across every later hour. One root cause raises cost AND
+-- latency AND errors together, which is what a real incident looks like.
 -- ---------------------------------------------------------------------------
+-- Re-runnable: clear prior simulated rows (keeps any real logged events).
+DELETE FROM LLM_EVENTS WHERE metadata:simulated = TRUE;
+
 INSERT INTO LLM_EVENTS
     (event_ts, app_name, environment, model, operation, input_tokens,
      output_tokens, total_tokens, latency_ms, status, error_type, user_id,
@@ -104,9 +112,12 @@ shaped AS (
              WHEN r_op <= 90 THEN 'completion'
              ELSE 'embedding' END                              AS operation,
         in_tok                                                 AS input_tokens,
-        -- COST anomaly: runaway generation on chatbot-prod 3 days ago
-        CASE WHEN DATE(event_ts) = DATEADD('day',-3,CURRENT_DATE())
-                  AND r_app <= 55 THEN out_tok * 8
+        -- INCIDENT: runaway generation on chatbot-prod, yesterday 15:00–20:00.
+        -- The 6x output drives the cost spike AND (via the latency formula) a
+        -- latency spike from a single root cause.
+        CASE WHEN DATE(event_ts) = DATEADD('day',-1,CURRENT_DATE())
+                  AND HOUR(event_ts) BETWEEN 15 AND 20
+                  AND r_app <= 55 THEN out_tok * 6
              ELSE out_tok END                                  AS output_tokens,
         -- daily seasonality bump, peak ~14:00
         (1 + 0.8 * EXP(-POWER((HOUR(event_ts)-14)/4.0, 2)))    AS day_factor,
@@ -118,15 +129,13 @@ final AS (
         event_ts, app_name, environment, model, operation,
         input_tokens, output_tokens,
         input_tokens + output_tokens                           AS total_tokens,
-        -- base latency scales with output size + seasonality + noise,
-        -- then a LATENCY anomaly 2 days ago in the afternoon (provider blip)
-        ROUND(
-            (180 + output_tokens*0.7) * day_factor * (lat_noise/100.0)
-            * CASE WHEN DATE(event_ts) = DATEADD('day',-2,CURRENT_DATE())
-                        AND HOUR(event_ts) BETWEEN 12 AND 17 THEN 4 ELSE 1 END
-        )                                                      AS latency_ms,
-        -- ERROR burst 5 days ago, otherwise ~1.5% baseline error rate
-        CASE WHEN DATE(event_ts) = DATEADD('day',-5,CURRENT_DATE()) AND r_err <= 300 THEN 'error'
+        -- Latency scales with output size + seasonality + noise. The incident's
+        -- 6x output (above) already drives a ~4x latency spike on those hours —
+        -- one root cause, no separate multiplier needed.
+        ROUND((180 + output_tokens*0.7) * day_factor * (lat_noise/100.0))  AS latency_ms,
+        -- Errors: elevated (~25%) during the incident window, ~1.5% baseline otherwise.
+        CASE WHEN DATE(event_ts) = DATEADD('day',-1,CURRENT_DATE())
+                  AND HOUR(event_ts) BETWEEN 15 AND 20 AND r_err <= 250 THEN 'error'
              WHEN r_err <= 15 THEN 'error'
              ELSE 'success' END                                AS status,
         'u_' || UNIFORM(1,500,RANDOM())                        AS user_id

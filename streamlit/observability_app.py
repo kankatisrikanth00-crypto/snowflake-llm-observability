@@ -97,7 +97,7 @@ with tab_anom:
     st.subheader("ML anomaly detection (SNOWFLAKE.ML.ANOMALY_DETECTION)")
     metric = st.radio("Metric", ["cost", "latency"], horizontal=True)
     a = q(f"""
-        SELECT ts, actual, forecast, lower_bound, upper_bound, is_anomaly, distance
+        SELECT ts, actual, forecast, lower_bound, upper_bound, is_anomaly, is_high, distance
         FROM LLM_OBS.TELEMETRY.VW_ANOMALIES
         WHERE metric = '{metric}' ORDER BY ts
     """)
@@ -107,12 +107,12 @@ with tab_anom:
         band = alt.Chart(a).mark_area(opacity=0.15).encode(
             x="TS:T", y="LOWER_BOUND:Q", y2="UPPER_BOUND:Q")
         line = alt.Chart(a).mark_line(color="#4477dd").encode(x="TS:T", y="ACTUAL:Q")
-        pts = alt.Chart(a[a["IS_ANOMALY"]]).mark_point(
+        pts = alt.Chart(a[a["IS_HIGH"]]).mark_point(
             color="red", size=90, filled=True).encode(
             x="TS:T", y="ACTUAL:Q", tooltip=["TS","ACTUAL","FORECAST","DISTANCE"])
         st.altair_chart(band + line + pts, use_container_width=True)
-        st.metric("Anomalies flagged", int(a["IS_ANOMALY"].sum()))
-        st.dataframe(a[a["IS_ANOMALY"]], use_container_width=True, hide_index=True)
+        st.metric("Spike anomalies flagged", int(a["IS_HIGH"].sum()))
+        st.dataframe(a[a["IS_HIGH"]], use_container_width=True, hide_index=True)
 
 # ------------------------------------------------------------------- Errors ---
 with tab_err:

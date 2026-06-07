@@ -35,17 +35,18 @@ LEFT JOIN VW_HOURLY_COST c ON c.ts = s.ts;
 
 CREATE OR REPLACE VIEW COST_TRAIN AS
 SELECT ts, total_cost FROM COST_SERIES
-WHERE ts <  DATEADD('day', -8, DATE_TRUNC('hour', CURRENT_TIMESTAMP()));
+WHERE ts <  DATEADD('day', -2, DATE_TRUNC('hour', CURRENT_TIMESTAMP()));
 
 CREATE OR REPLACE VIEW COST_DETECT AS
 SELECT ts, total_cost FROM COST_SERIES
-WHERE ts >= DATEADD('day', -8, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
+WHERE ts >= DATEADD('day', -2, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
   AND ts <  DATE_TRUNC('hour', CURRENT_TIMESTAMP());   -- drop partial current hour
 
 CREATE OR REPLACE SNOWFLAKE.ML.ANOMALY_DETECTION cost_anomaly_model(
     INPUT_DATA        => TABLE(COST_TRAIN),
     TIMESTAMP_COLNAME => 'TS',
-    TARGET_COLNAME    => 'TOTAL_COST'
+    TARGET_COLNAME    => 'TOTAL_COST',
+    LABEL_COLNAME     => ''           -- unsupervised
 );
 
 CREATE OR REPLACE TABLE COST_ANOMALIES AS
@@ -71,17 +72,18 @@ LEFT JOIN VW_HOURLY_LATENCY l ON l.ts = s.ts;
 
 CREATE OR REPLACE VIEW LATENCY_TRAIN AS
 SELECT ts, p90_latency FROM LATENCY_SERIES
-WHERE ts <  DATEADD('day', -8, DATE_TRUNC('hour', CURRENT_TIMESTAMP()));
+WHERE ts <  DATEADD('day', -2, DATE_TRUNC('hour', CURRENT_TIMESTAMP()));
 
 CREATE OR REPLACE VIEW LATENCY_DETECT AS
 SELECT ts, p90_latency FROM LATENCY_SERIES
-WHERE ts >= DATEADD('day', -8, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
-  AND ts <  DATE_TRUNC('hour', CURRENT_TIMESTAMP());
+WHERE ts >= DATEADD('day', -2, DATE_TRUNC('hour', CURRENT_TIMESTAMP()))
+  AND ts <  DATE_TRUNC('hour', CURRENT_TIMESTAMP());   -- drop partial current hour
 
 CREATE OR REPLACE SNOWFLAKE.ML.ANOMALY_DETECTION latency_anomaly_model(
     INPUT_DATA        => TABLE(LATENCY_TRAIN),
     TIMESTAMP_COLNAME => 'TS',
-    TARGET_COLNAME    => 'P90_LATENCY'
+    TARGET_COLNAME    => 'P90_LATENCY',
+    LABEL_COLNAME     => ''           -- unsupervised
 );
 
 CREATE OR REPLACE TABLE LATENCY_ANOMALIES AS
@@ -96,18 +98,22 @@ SELECT * FROM TABLE(
 
 -- ============================ UNIFIED ======================================
 -- One view the dashboard and alerts read: every scored hour, anomalies first.
+-- is_high = a SPIKE (actual above the upper bound). For cost/latency monitoring
+-- we alert on spikes, not dips — and this also drops the few "anomalously low"
+-- points the autoregressive forecaster emits in the hours just after a spike.
 CREATE OR REPLACE VIEW VW_ANOMALIES AS
 SELECT 'cost'    AS metric, ts, ROUND(y,4) AS actual, ROUND(forecast,4) AS forecast,
        ROUND(lower_bound,4) AS lower_bound, ROUND(upper_bound,4) AS upper_bound,
-       is_anomaly, ROUND(distance,2) AS distance
+       is_anomaly, (is_anomaly AND y > upper_bound) AS is_high, ROUND(distance,2) AS distance
 FROM COST_ANOMALIES
 UNION ALL
 SELECT 'latency' AS metric, ts, ROUND(y,1), ROUND(forecast,1),
-       ROUND(lower_bound,1), ROUND(upper_bound,1), is_anomaly, ROUND(distance,2)
+       ROUND(lower_bound,1), ROUND(upper_bound,1), is_anomaly,
+       (is_anomaly AND y > upper_bound) AS is_high, ROUND(distance,2)
 FROM LATENCY_ANOMALIES;
 
--- What did we catch?
+-- What did we catch? (spikes only)
 SELECT metric, ts, actual, forecast, upper_bound, distance
 FROM   VW_ANOMALIES
-WHERE  is_anomaly
+WHERE  is_high
 ORDER  BY metric, ts;
