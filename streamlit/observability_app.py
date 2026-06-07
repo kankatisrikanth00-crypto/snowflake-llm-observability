@@ -52,7 +52,7 @@ with tab_ov:
 with tab_cost:
     st.subheader("Cost & token mix by model")
     mix = q("SELECT * FROM LLM_OBS.TELEMETRY.VW_MODEL_MIX ORDER BY cost_usd DESC")
-    st.dataframe(mix, use_container_width=True, hide_index=True)
+    st.dataframe(mix, use_container_width=True)
 
     st.subheader("Blended cost per 1K tokens")
     per1k = q("SELECT * FROM LLM_OBS.TELEMETRY.VW_COST_PER_1K ORDER BY cost_per_1k_tokens DESC")
@@ -90,7 +90,7 @@ with tab_lat:
                 x="USAGE_HOUR:T", y="ms:Q", color="percentile:N",
                 tooltip=["USAGE_HOUR","percentile","ms"]),
             use_container_width=True)
-        st.dataframe(lat.tail(48), use_container_width=True, hide_index=True)
+        st.dataframe(lat.tail(48), use_container_width=True)
 
 # ---------------------------------------------------------------- Anomalies ---
 with tab_anom:
@@ -112,7 +112,7 @@ with tab_anom:
             x="TS:T", y="ACTUAL:Q", tooltip=["TS","ACTUAL","FORECAST","DISTANCE"])
         st.altair_chart(band + line + pts, use_container_width=True)
         st.metric("Spike anomalies flagged", int(a["IS_HIGH"].sum()))
-        st.dataframe(a[a["IS_HIGH"]], use_container_width=True, hide_index=True)
+        st.dataframe(a[a["IS_HIGH"]], use_container_width=True)
 
 # ------------------------------------------------------------------- Errors ---
 with tab_err:
@@ -124,4 +124,4 @@ with tab_err:
                 x="USAGE_DATE:T", y="ERROR_PCT:Q", color="APP_NAME:N",
                 tooltip=["USAGE_DATE","APP_NAME","ERROR_PCT","ERRORS","CALLS"]),
             use_container_width=True)
-        st.dataframe(err, use_container_width=True, hide_index=True)
+        st.dataframe(err, use_container_width=True)
